@@ -19,6 +19,30 @@ it under `/` with `sudo tar`. Log out and back in afterwards.
 Requirements: Arch Linux x86_64 with the Qt 6 runtime and Skia available
 (the usual Qt/KDE-capable Arch or CachyOS setup), plus `curl` and `sudo`.
 
+## Display manager fix (cutefish-dm on Arch)
+
+The `cutefish-dm` prebuilt ships Debian PAM templates and assumes a
+`cutefish-greeter` system user that Arch packages do not create, so
+out of the box the greeter dies with `No login screen user
+cutefish-greeter`, PAM `@include common-*` errors, and
+`XDG_RUNTIME_DIR is invalid` (Arch's `system-auth` session stack has
+no `pam_systemd.so`, and the greeter session bypasses logind's
+runtime-dir creation).
+
+`install.sh` applies the fix automatically after extracting the
+components: it creates the `cutefish-greeter` user, recreates
+`/run/user/<uid>` via tmpfiles, rewrites the PAM files to Arch's
+`system-auth` stack (dropping the absent `pam_selinux.so` lines,
+adding `pam_systemd.so`), and enables `cutefish-dm` as the display
+manager (disabling greetd/sddm/lightdm if present).
+
+Already installed? Run the same fix standalone (idempotent):
+
+```bash
+sudo ./fix-cutefish-dm-arch.sh
+sudo systemctl restart cutefish-dm   # or reboot
+```
+
 ## Components
 
 Libraries: `cutefish-core`, `cutefish-toolkit`, `cutefish-framework`,
