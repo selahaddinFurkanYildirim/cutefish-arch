@@ -246,8 +246,39 @@ $SUDO chown -R root:root "$PREFIX"
 
 log "Wiring binaries, helpers, desktop files and binfmt_misc"
 for binary in "$PREFIX"/root/usr/bin/reef*; do
-  $SUDO install -o root -g root -m 755 "$binary" "/usr/bin/$(basename "$binary")"
+  binary_name="$(basename "$binary")"
+  if [ "$binary_name" = "reef" ]; then
+    # Keep the real ELF next to /usr/bin so its ../lib and ../libexec
+    # relative paths still resolve. /usr/bin/reef is a small wrapper below.
+    $SUDO install -o root -g root -m 755 "$binary" /usr/bin/reef.real
+  else
+    $SUDO install -o root -g root -m 755 "$binary" "/usr/bin/$binary_name"
+  fi
 done
+
+# Hybrid Intel + NVIDIA laptops often enumerate the NVIDIA EGL device first.
+# Reef's Metal translator needs a working Mesa/Intel GL 4.5 context; the
+# proprietary NVIDIA EGL path can leave Reef on its software renderer.
+cat > "$work/reef-wrapper" <<'WRAPPER'
+#!/bin/sh
+if [ -r /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
+  intel_gpu=0
+  for vendor in /sys/class/drm/renderD*/device/vendor; do
+    [ -r "$vendor" ] || continue
+    if [ "$(cat "$vendor" 2>/dev/null)" = "0x8086" ]; then
+      intel_gpu=1
+      break
+    fi
+  done
+  if [ "$intel_gpu" = "1" ]; then
+    export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+    export __GLX_VENDOR_LIBRARY_NAME=mesa
+    export MESA_LOADER_DRIVER_OVERRIDE=iris
+  fi
+fi
+exec /usr/bin/reef.real "$@"
+WRAPPER
+$SUDO install -o root -g root -m 755 "$work/reef-wrapper" /usr/bin/reef
 
 for helper_dir in cutefish-reef cutefish-webkit; do
   if [ -d "$PREFIX/root/usr/libexec/$helper_dir" ]; then
