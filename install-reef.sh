@@ -276,6 +276,34 @@ if [ -r /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
     export MESA_LOADER_DRIVER_OVERRIDE=iris
   fi
 fi
+
+# Chromium/Helium under Reef's Metal translator can hit SharedImage mailbox
+# errors and a misplaced Full-WebUI omnibox surface. Apply the workaround only
+# to the main .app launch; helper Mach-Os live under Contents/Frameworks.
+helium_main=0
+for arg in "$@"; do
+  case "$arg" in
+    *Helium.app*)
+      case "$arg" in
+        *Contents/Frameworks/*|*Helper*) ;;
+        *) helium_main=1 ;;
+      esac
+      ;;
+  esac
+done
+
+if [ "$helium_main" = "1" ]; then
+  set -- "$@" \
+    --disable-gpu \
+    --disable-gpu-compositing \
+    --disable-gpu-rasterization \
+    --disable-accelerated-2d-canvas \
+    --disable-accelerated-video-decode \
+    --disable-gpu-memory-buffer-compositor-resources \
+    --disable-native-gpu-memory-buffers \
+    --disable-features=CanvasOopRasterization,UseChromeOSDirectVideoDecoder,WebUIOmniboxFullPopup,WebUIOmniboxPopup
+fi
+
 exec /usr/bin/reef.real "$@"
 WRAPPER
 $SUDO install -o root -g root -m 755 "$work/reef-wrapper" /usr/bin/reef

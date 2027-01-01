@@ -58,9 +58,12 @@ fall back to software rendering.
 
 Reef's own compatibility list does not include Chromium-based browsers such as
 Helium; they are the heaviest Metal/ANGLE translation case and can remain slow
-even when Reef itself is installed correctly. For everyday browsing on Arch,
-use the native Linux browser package. Reef is a better fit for the listed
-apps such as CotEditor, Ghostty, Keka, Firefox, VS Code and VLC.
+even when Reef itself is installed correctly. The wrapper therefore applies a
+best-effort Helium workaround: software compositing plus the classic omnibox
+popup, because the Full-WebUI suggestion surface can be misplaced and its
+shared-image mailbox path can freeze under Reef. For everyday browsing on
+Arch, use the native Linux browser package. Reef is a better fit for the
+listed apps such as CotEditor, Ghostty, Keka, Firefox, VS Code and VLC.
 
 ## Display manager fix (cutefish-dm on Arch)
 
