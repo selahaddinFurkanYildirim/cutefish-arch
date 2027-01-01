@@ -19,6 +19,37 @@ it under `/` with `sudo tar`. Log out and back in afterwards.
 Requirements: Arch Linux x86_64 with the Qt 6 runtime and Skia available
 (the usual Qt/KDE-capable Arch or CachyOS setup), plus `curl` and `sudo`.
 
+## Reef: run macOS applications
+
+[Reef](https://cutefish.org/reef) is Cutefish's compatibility layer for
+macOS `.app` bundles. Upstream publishes it only as Debian trixie nightly
+packages, so this repository has a separate installer that downloads the
+latest `cutefish-reef`, `cutefish-toolkit` and `cutefish-webkit` packages,
+adds the older Debian sonames they require in a private prefix, and wires
+everything into the normal `/usr` layout:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/selahaddinFurkanYildirim/cutefish-arch/main/install-reef.sh | bash
+```
+
+The script verifies package SHA256 checksums, installs runtime dependencies
+with `pacman` (bubblewrap, xdg-dbus-proxy, lsof, rsync, GStreamer,
+gnome-keyring, fonts), places Reef under `/opt/cutefish-reef`, installs the
+`/usr/bin/reef` launchers, helpers, desktop files and binfmt_misc handler,
+then runs `ldconfig`.
+
+Run an app bundle with:
+
+```bash
+reef /path/to/App.app
+```
+
+Re-run the same command to update; installed versions are recorded in
+`/opt/cutefish-reef/VERSIONS`. Pass `--force` to reinstall the current
+versions. `gnome-keyring` supplies the Secret Service used by the Keychain
+compatibility layer, and the first launch can be slow while GPU shaders are
+cached.
+
 ## Display manager fix (cutefish-dm on Arch)
 
 The `cutefish-dm` prebuilt ships Debian PAM templates and assumes a
