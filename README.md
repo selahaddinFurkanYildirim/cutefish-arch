@@ -50,21 +50,6 @@ versions. `gnome-keyring` supplies the Secret Service used by the Keychain
 compatibility layer, and the first launch can be slow while GPU shaders are
 cached.
 
-On hybrid Intel + NVIDIA machines the installer puts a small wrapper at
-`/usr/bin/reef` (the real binary is `/usr/bin/reef.real`) that forces Mesa and
-the Intel Iris driver when an Intel render node exists. Without this, Reef can
-pick the proprietary NVIDIA EGL device, fail its OpenGL 4.5/Metal checks and
-fall back to software rendering.
-
-Reef's own compatibility list does not include Chromium-based browsers such as
-Helium; they are the heaviest Metal/ANGLE translation case and can remain slow
-even when Reef itself is installed correctly. The wrapper therefore applies a
-best-effort Helium workaround: software compositing plus the classic omnibox
-popup, because the Full-WebUI suggestion surface can be misplaced and its
-shared-image mailbox path can freeze under Reef. For everyday browsing on
-Arch, use the native Linux browser package. Reef is a better fit for the
-listed apps such as CotEditor, Ghostty, Keka, Firefox, VS Code and VLC.
-
 ## Display manager fix (cutefish-dm on Arch)
 
 The `cutefish-dm` prebuilt ships Debian PAM templates and assumes a
