@@ -99,6 +99,18 @@ sudo ./fix-cutefish-dm-arch.sh
 sudo systemctl restart cutefish-dm   # or reboot
 ```
 
+## Global application menus
+
+When `appmenu-gtk-module` is installed, its `gtk-shell-wayland` backend can
+replace the menu and action object paths that native Wayland GTK applications
+export themselves with paths to empty exporters. Applications such as
+Xournal++ then show only their name in the Cutefish menu bar.
+
+`install.sh` writes `/etc/xdg/appmenu-gtk-module/cutefish.conf` with
+`backends-allowed=x11`, keeping the module's X11/AppMenu bridge while letting
+native Wayland GTK applications use their own working `org.gtk.Menus` and
+`org.gtk.Actions` paths. Log out and back in after changing this setting.
+
 ## Components
 
 Libraries: `cutefish-core`, `cutefish-toolkit`, `cutefish-framework`,

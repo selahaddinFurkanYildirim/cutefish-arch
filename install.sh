@@ -46,6 +46,20 @@ done
 
 sudo ldconfig || true
 
+# appmenu-gtk-module's gtk-shell-wayland backend can replace the menu and
+# action paths GTK exports itself with paths to empty exporters. Cutefish's
+# compositor implements gtk_shell1, so keep the module's X11/AppMenu bridge
+# and let native Wayland GTK clients use GTK's own D-Bus addresses.
+configure_appmenu_module() {
+    printf 'Configuring appmenu-gtk-module for Cutefish\n'
+    sudo install -d -m 0755 /etc/xdg/appmenu-gtk-module
+    sudo tee /etc/xdg/appmenu-gtk-module/cutefish.conf >/dev/null <<'EOF'
+[Core]
+backends-allowed=x11
+EOF
+}
+configure_appmenu_module
+
 # cutefish-dm needs Arch-specific user/PAM fixes before its greeter
 # can start; otherwise it exits with "No login screen user
 # cutefish-greeter" / PAM errors. Standalone version for already
