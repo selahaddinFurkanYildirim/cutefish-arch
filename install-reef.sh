@@ -275,9 +275,10 @@ if [ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ] && [ -r /usr/share/glvnd/egl_ven
     fi
   done
 fi
-exec /usr/bin/reef "$@"
+exec "/usr/bin/$(basename "$0")" "$@"
 WRAPPER
 $SUDO install -o root -g root -m 755 "$work/reef-wrapper" /usr/local/bin/reef
+$SUDO install -o root -g root -m 755 "$work/reef-wrapper" /usr/local/bin/reef-diagnose
 
 for helper_dir in cutefish-reef cutefish-webkit; do
   if [ -d "$PREFIX/root/usr/libexec/$helper_dir" ]; then
@@ -350,8 +351,11 @@ migrate_user_integration() {
   # bind namespace, which breaks sandboxed helper processes (GPU/Network).
   mkdir -p "$user_home/.local/bin"
   ln -sfn /usr/local/bin/reef "$user_home/.local/bin/reef"
+  ln -sfn /usr/local/bin/reef-diagnose "$user_home/.local/bin/reef-diagnose"
   if [ "$(id -u)" -eq 0 ]; then
-    chown -h "$user_name:$group_name" "$user_home/.local/bin/reef" 2>/dev/null || true
+    chown -h "$user_name:$group_name" \
+      "$user_home/.local/bin/reef" "$user_home/.local/bin/reef-diagnose" \
+      2>/dev/null || true
   fi
 
   # Keychain compatibility talks to the freedesktop Secret Service.
