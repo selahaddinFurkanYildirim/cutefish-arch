@@ -36,7 +36,12 @@ The script verifies package SHA256 checksums, installs runtime dependencies
 with `pacman` (bubblewrap, xdg-dbus-proxy, lsof, rsync, GStreamer,
 gnome-keyring, fonts), places Reef under `/opt/cutefish-reef`, installs the
 `/usr/bin/reef` launchers, helpers, desktop files and binfmt_misc handler,
-then runs `ldconfig`.
+then runs `ldconfig`. The multiarch libraries are also copied to
+`/usr/lib/x86_64-linux-gnu`: Reef's app bind namespace does not reliably
+see the private `/opt` prefix, and helpers that cannot find the host
+libraries abort (Chromium bundles then die with SIGTRAP). Note the toolkit
+must match the installed compositor build — a newer toolkit exits with
+"the compositor lacks a required global" on an older compositor.
 
 Run an app bundle with:
 

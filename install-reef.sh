@@ -309,10 +309,17 @@ $SUDO install -m 644 \
   "$PREFIX/root/usr/lib/binfmt.d/cutefish-reef.conf" \
   /etc/binfmt.d/cutefish-reef.conf
 
-# Private multiarch library directories must win over older system copies.
+# Reef's app bind namespace only reliably sees standard /usr paths, so the
+# multiarch libraries must live in /usr/lib/x86_64-linux-gnu (the Debian
+# layout), not only under the private /opt prefix. Pointing ldconfig at the
+# /opt directories alone leaves sandboxed GPU/Network helpers unable to
+# find the host libraries ("a host library function is missing", then the
+# Chromium GPU process aborts and the browser dies with SIGTRAP).
+$SUDO install -d /usr/lib/x86_64-linux-gnu
+$SUDO cp -a "$PREFIX/compat/usr/lib/x86_64-linux-gnu/." /usr/lib/x86_64-linux-gnu/
+$SUDO cp -a "$PREFIX/root/usr/lib/x86_64-linux-gnu/." /usr/lib/x86_64-linux-gnu/
 cat > "$work/00-cutefish-reef.conf" <<EOF
-$PREFIX/root/usr/lib/x86_64-linux-gnu
-$PREFIX/compat/usr/lib/x86_64-linux-gnu
+/usr/lib/x86_64-linux-gnu
 EOF
 $SUDO install -m 644 "$work/00-cutefish-reef.conf" \
   /etc/ld.so.conf.d/00-cutefish-reef.conf
