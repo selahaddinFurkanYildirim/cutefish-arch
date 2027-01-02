@@ -47,8 +47,28 @@ reef /path/to/App.app
 Re-run the same command to update; installed versions are recorded in
 `/opt/cutefish-reef/VERSIONS`. Pass `--force` to reinstall the current
 versions. `gnome-keyring` supplies the Secret Service used by the Keychain
-compatibility layer, and the first launch can be slow while GPU shaders are
-cached.
+compatibility layer (the installer enables its user socket), and the first
+launch can be slow while GPU shaders are cached.
+
+On hybrid Intel + NVIDIA machines the installer puts a small wrapper at
+`/usr/local/bin/reef` (the real ELF stays at `/usr/bin/reef`, which is also
+the binfmt_misc interpreter) that forces Mesa and the Intel Iris driver
+when an Intel render node exists. Without this, Reef can pick the
+proprietary NVIDIA EGL device, fail its OpenGL 4.5/Metal checks and fall
+back to slow software rendering. Exporting
+`__EGL_VENDOR_LIBRARY_FILENAMES` yourself overrides the wrapper. The
+installer also replaces a stale `~/.local/bin/reef` from earlier manual
+prefix installs with a symlink to this wrapper: library paths under
+`~/.local/share/...` are not visible inside Reef's app bind namespace and
+break its sandboxed GPU/Network helper processes.
+
+If a Chromium-based bundle (e.g. Helium) still shows a macOS Keychain
+dialog, close its other instances first; passing `--use-mock-keychain`
+for that launch bypasses the system keychain entirely. Reef's own
+compatibility list does not include Chromium browsers — they are the
+heaviest Metal/ANGLE translation case and can remain slow even when Reef
+itself is installed correctly. For everyday browsing on Arch, prefer the
+native Linux browser package.
 
 ## Display manager fix (cutefish-dm on Arch)
 

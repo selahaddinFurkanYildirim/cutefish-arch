@@ -52,7 +52,7 @@ ARCH_PACKAGES=(
   libpipewire libpulse libsndfile libcups libxslt hyphen libexttextcat
   libva openjpeg2
   bubblewrap xdg-dbus-proxy lsof rsync
-  gnome-keyring
+  gnome-keyring enchant nuspell hunspell aspell libvoikko hspell
   inter-font noto-fonts noto-fonts-emoji
 )
 
@@ -101,7 +101,7 @@ trap 'rm -rf "$work"' EXIT
 
 fetch_index() {
   local url=$1 destination=$2
-  curl -fsSL --retry 3 --retry-delay 2 "$url" | gzip -dc > "$destination"
+  curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 "$url" | gzip -dc > "$destination"
 }
 
 # Print one field ("Version", "Filename", "SHA256", ...) from a deb822
@@ -225,7 +225,12 @@ while IFS=$'\t' read -r name version filename sha256 repo_base destination; do
   url="${repo_base}${filename}"
   deb_path="$work/$(basename "$filename")"
   printf '  - %s %s\n' "$name" "$version"
-  curl -fsSL --retry 3 --retry-delay 2 "$url" -o "$deb_path"
+  curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "$url" -o "$deb_path" || {
+    printf 'Failed to download %s from %s\n' "$name" "$url" >&2
+    printf 'The nightly index and pool can be briefly out of sync during\n' >&2
+    printf 'upstream republishing; nothing was installed, just rerun.\n' >&2
+    exit 1
+  }
   verify_sha256 "$sha256" "$deb_path"
   extract_deb "$deb_path" "$work/$destination"
   rm -f "$deb_path"
@@ -249,6 +254,31 @@ for binary in "$PREFIX"/root/usr/bin/reef*; do
   $SUDO install -o root -g root -m 755 "$binary" "/usr/bin/$(basename "$binary")"
 done
 
+# Hybrid Intel + NVIDIA laptops often enumerate the NVIDIA EGL device first.
+# Reef's Metal translator needs a working Mesa/Intel GL 4.5 context; the
+# proprietary NVIDIA EGL path can leave Reef on its software renderer (slow).
+# /usr/bin/reef stays the real ELF (binfmt_misc interpreter), and this
+# wrapper in /usr/local/bin (earlier in PATH, and used by the desktop files)
+# forces Mesa when an Intel render node exists. A pre-set
+# __EGL_VENDOR_LIBRARY_FILENAMES always wins. Children launched through
+# binfmt inherit the exported environment.
+cat > "$work/reef-wrapper" <<'WRAPPER'
+#!/bin/sh
+if [ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ] && [ -r /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
+  for vendor in /sys/class/drm/renderD*/device/vendor; do
+    [ -r "$vendor" ] || continue
+    if [ "$(cat "$vendor" 2>/dev/null)" = "0x8086" ]; then
+      export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+      export __GLX_VENDOR_LIBRARY_NAME=mesa
+      export MESA_LOADER_DRIVER_OVERRIDE=iris
+      break
+    fi
+  done
+fi
+exec /usr/bin/reef "$@"
+WRAPPER
+$SUDO install -o root -g root -m 755 "$work/reef-wrapper" /usr/local/bin/reef
+
 for helper_dir in cutefish-reef cutefish-webkit; do
   if [ -d "$PREFIX/root/usr/libexec/$helper_dir" ]; then
     $SUDO rm -rf "/usr/libexec/$helper_dir"
@@ -263,6 +293,13 @@ $SUDO ln -sfn "$PREFIX/root/usr/lib/cutefish-reef" /usr/lib/cutefish-reef
 $SUDO install -d /usr/share/applications /usr/share/thumbnailers /etc/binfmt.d
 $SUDO cp -a "$PREFIX"/root/usr/share/applications/cutefish-reef*.desktop \
   /usr/share/applications/
+# Desktop launches should go through the Mesa wrapper, not bare /usr/bin/reef.
+if [ -f /usr/share/applications/cutefish-reef.desktop ]; then
+  $SUDO sed -i \
+    -e 's|^Exec=/usr/bin/reef |Exec=/usr/local/bin/reef |' \
+    -e 's|^TryExec=/usr/bin/reef|TryExec=/usr/local/bin/reef|' \
+    /usr/share/applications/cutefish-reef.desktop
+fi
 if [ -f "$PREFIX/root/usr/share/thumbnailers/cutefish-reef.thumbnailer" ]; then
   $SUDO cp -a "$PREFIX/root/usr/share/thumbnailers/cutefish-reef.thumbnailer" \
     /usr/share/thumbnailers/
@@ -306,6 +343,25 @@ migrate_user_integration() {
     else
       xdg-mime default cutefish-reef.desktop application/x-apple-app 2>/dev/null || true
     fi
+  fi
+
+  # Replace any stale ~/.local/bin/reef (e.g. from an earlier manual prefix
+  # install): its private library paths are not visible inside Reef's app
+  # bind namespace, which breaks sandboxed helper processes (GPU/Network).
+  mkdir -p "$user_home/.local/bin"
+  ln -sfn /usr/local/bin/reef "$user_home/.local/bin/reef"
+  if [ "$(id -u)" -eq 0 ]; then
+    chown -h "$user_name:$group_name" "$user_home/.local/bin/reef" 2>/dev/null || true
+  fi
+
+  # Keychain compatibility talks to the freedesktop Secret Service.
+  # gnome-keyring is installed above; make sure its user socket is enabled
+  # so the daemon activates on demand and silently (no KDE wallet needed).
+  if [ "$(id -u)" -eq 0 ]; then
+    sudo -u "$user_name" env XDG_RUNTIME_DIR="/run/user/$(id -u "$user_name")" \
+      systemctl --user enable --now gnome-keyring-daemon.socket 2>/dev/null || true
+  else
+    systemctl --user enable --now gnome-keyring-daemon.socket 2>/dev/null || true
   fi
 
   local launcher_dir="$user_home/.local/share/cutefish-reef/bin"
