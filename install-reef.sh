@@ -328,6 +328,39 @@ $SUDO ldconfig
 $SUDO systemctl restart systemd-binfmt.service 2>/dev/null || true
 $SUDO update-desktop-database /usr/share/applications 2>/dev/null || true
 
+# Smoke-test toolkit/compositor compatibility. The toolkit requires a
+# Wayland global that only a compositor from the same nightly build provides;
+# a newer toolkit on an older compositor exits immediately with
+# "the compositor lacks a required global". reef-diagnose initializes the
+# toolkit, so a short run distinguishes that failure (fast) from a healthy
+# start (still running GPU checks when the timeout hits). Only run it inside
+# a graphical session; headless installs skip this check.
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && \
+   [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+  log "Smoke-testing toolkit/compositor compatibility"
+  smoke_log="$work/smoke.log"
+  smoke_report="$work/smoke-report.txt"
+  set +e
+  timeout 30 /usr/bin/reef-diagnose "$smoke_report" >"$smoke_log" 2>&1
+  smoke_status=$?
+  set -e
+  if grep -qE 'lacks a required global|cannot connect to the Wayland compositor' "$smoke_log" 2>/dev/null || \
+     grep -qE 'lacks a required global|cannot connect to the Wayland compositor' "$smoke_report" 2>/dev/null; then
+    printf 'Smoke test failed: the installed cutefish-toolkit does not match\n' >&2
+    printf 'your cutefish-compositor build. Update every component to the same\n' >&2
+    printf 'nightly with install.sh, then rerun this script.\n' >&2
+    exit 1
+  fi
+  if ldd /usr/bin/reef-diagnose 2>/dev/null | grep -q 'not found'; then
+    printf 'Smoke test failed: reef-diagnose has unresolved libraries:\n' >&2
+    ldd /usr/bin/reef-diagnose 2>/dev/null | grep 'not found' >&2
+    exit 1
+  fi
+  printf '  smoke test passed (reef-diagnose exit %s within 30s)\n' "$smoke_status"
+else
+  log "Skipping smoke test (no graphical session detected)"
+fi
+
 # Associate .app bundles with Reef and migrate per-user app launchers.
 # reef-install-package creates ~/.local/share/cutefish-reef/bin/<App>
 # symlinks pointing at the reef executable that installed the app. After a
@@ -406,6 +439,9 @@ Notes:
   * gnome-keyring provides the freedesktop Secret Service used by the
     macOS Keychain compatibility layer.
   * The first launch compiles/caches GPU shaders and can be slow.
+  * cutefish-toolkit must be from the same nightly build as
+    cutefish-compositor; a mismatch exits with "the compositor lacks a
+    required global". Update all components together with install.sh.
   * If a specific bundle cannot find its data, launch it from the directory
     that contains the .app bundle, as upstream documents.
 EOF
